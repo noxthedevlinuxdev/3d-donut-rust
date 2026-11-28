@@ -1,30 +1,51 @@
-//! Shared terminal-frame helpers for the two donut renderers.
+//! A spinning terminal donut, with a small v2 CLI.
+//!
+//! The library owns argument parsing, themes, and both renderers; the
+//! binaries are thin entry points.
 
-use std::io::{self, Write};
+pub mod cli;
+pub mod render;
+pub mod theme;
 
-pub const WIDTH: usize = 80;
-pub const HEIGHT: usize = 22;
-pub const SCREEN: usize = WIDTH * HEIGHT;
-pub const LUMINANCE: &[u8; 12] = b".,-~:;=!*#$@";
+use std::io::{self, BufWriter, Write};
 
-/// Pick a shading character, clamping out-of-range values like the C
-/// `".,-~:;=!*#$@"[N > 0 ? N : 0]` lookup but without the undefined behaviour.
-pub fn shade(index: usize) -> u8 {
-    LUMINANCE[index.min(LUMINANCE.len() - 1)]
+use cli::Outcome;
+
+/// Entry point for the `donut` CLI.
+pub fn run() -> io::Result<()> {
+    run_inner(false)
 }
 
-/// Write one frame using the original `k % 80 ? b[k] : 10` layout.
-///
-/// `tick` runs once per `k`, which is where the C source advances its angles.
-pub fn write_frame<W, F>(out: &mut W, buf: &[u8; SCREEN], mut tick: F) -> io::Result<()>
-where
-    W: Write,
-    F: FnMut(),
-{
-    let mut frame = Vec::with_capacity(SCREEN + HEIGHT + 1);
-    for k in 0..=SCREEN {
-        frame.push(if k % WIDTH == 0 { b'\n' } else { buf[k] });
-        tick();
+/// Entry point for the legacy `donut-no-math` binary.
+pub fn run_no_math() -> io::Result<()> {
+    run_inner(true)
+}
+
+fn run_inner(force_no_math: bool) -> io::Result<()> {
+    match cli::parse() {
+        Outcome::Info(text) => {
+            let stdout = io::stdout();
+            let mut out = BufWriter::new(stdout.lock());
+            write!(out, "{text}")?;
+            out.flush()
+        }
+        Outcome::Error(text) => {
+            eprintln!("donut: {text}");
+            std::process::exit(2);
+        }
+        Outcome::Run(mut config) => {
+            if force_no_math {
+                config.no_math = true;
+            }
+
+            let stdout = io::stdout();
+            let mut out = BufWriter::new(stdout.lock());
+
+            if config.no_math {
+                render::render_fixed(&config, &mut out)
+            } else {
+                render::render_float(&config, &mut out)
+            }
+        }
     }
-    out.write_all(&frame)
 }

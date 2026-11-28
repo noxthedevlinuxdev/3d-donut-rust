@@ -2,7 +2,7 @@
 
 A spinning 3D donut rendered in the terminal, written in Rust.
 
-No graphics crates, no GPU, no unsafe code — just math, a character buffer, and a depth buffer.
+**Version 2** adds ANSI truecolor, six themes, speed and frame-rate controls, an inverted brightness ramp, and a `--no-math` switch — all with no dependencies, no GPU, and no unsafe code.
 
 **Website:** https://noxthedevlinuxdev.github.io/3d-donut-rust/
 
@@ -11,11 +11,43 @@ No graphics crates, no GPU, no unsafe code — just math, a character buffer, an
 ## Quick start
 
 ```sh
-cargo run --release --bin donut
-cargo run --release --bin donut-no-math
+cargo run --release --bin donut -- --color --theme neon
+cargo run --release --bin donut -- --no-math --theme matrix --fps 60
 ```
 
 Use `--release` for a smooth animation. Press `Ctrl-C` to stop. With multiple binaries, plain `cargo run` defaults to `donut`.
+
+```sh
+donut --help
+donut --list-themes
+```
+
+---
+
+## What's new in v2
+
+| Option | Description |
+|---|---|
+| `-t, --theme <NAME>` | `classic`, `neon`, `sunset`, `matrix`, `ice`, or `mono` |
+| `--list-themes` | List themes with descriptions |
+| `--color` / `--no-color` | Force or disable 24-bit ANSI color |
+| `--invert` | Reverse the brightness ramp |
+| `-f, --fps <N>` | Frame rate from 1 to 240 |
+| `-s, --speed <X>` | Rotation multiplier from 0 to 10 |
+| `--no-math` | Use the integer fixed-point renderer |
+| `--math` | Use the floating-point renderer |
+| `-h, --help` | Show help |
+| `-V, --version` | Show the version |
+
+Examples:
+
+```sh
+donut --theme sunset --color
+donut --theme matrix --no-math --fps 60
+donut --theme ice --speed 2 --invert
+```
+
+Color defaults to on when stdout is a terminal and off when output is piped, so redirects stay clean.
 
 ---
 
@@ -32,13 +64,13 @@ curl -fsSL https://raw.githubusercontent.com/noxthedevlinuxdev/3d-donut-rust/mai
 Then run:
 
 ```sh
-donut
+donut --color --theme neon
 ```
 
 The script installs into `$HOME/.local/bin` by default. Override it with `DONUT_INSTALL_DIR`, or pin a version with `DONUT_VERSION`:
 
 ```sh
-DONUT_INSTALL_DIR=/usr/local/bin DONUT_VERSION=v0.1.0 sh install.sh
+DONUT_INSTALL_DIR=/usr/local/bin DONUT_VERSION=v2.0.0 sh install.sh
 ```
 
 ### Windows (PowerShell)
@@ -50,7 +82,7 @@ irm https://raw.githubusercontent.com/noxthedevlinuxdev/3d-donut-rust/main/insta
 Then open a new terminal and run:
 
 ```powershell
-donut
+donut --theme matrix --color
 ```
 
 The Windows installer defaults to `%LOCALAPPDATA%\donut\bin` and adds it to your user PATH. Override with `DONUT_INSTALL_DIR` and `DONUT_VERSION` the same way.
@@ -88,16 +120,19 @@ Archives and SHA-256 checksums are on the [Releases page](https://github.com/nox
 │       ├── release.yml         # cross-platform release binaries
 │       └── pages.yml           # GitHub Pages deployment
 └── src
-    ├── lib.rs                  # shared terminal-buffer helpers
-    ├── main.rs                 # floating-point renderer (`donut`)
+    ├── lib.rs                  # CLI entry points
+    ├── cli.rs                  # argument parsing and help
+    ├── theme.rs                # palettes and brightness ramps
+    ├── render.rs               # both renderers + color frame writer
+    ├── main.rs                 # `donut` entry point
     └── bin
-        └── donut_no_math.rs    # fixed-point renderer (`donut-no-math`)
+        └── donut_no_math.rs    # legacy fixed-point entry point
 ```
 
 | Binary | Source | Math |
 |---|---|---|
-| `donut` | `src/main.rs` | `f32` with `sin`/`cos` |
-| `donut-no-math` | `src/bin/donut_no_math.rs` | integer fixed-point, no math library |
+| `donut` | `src/render.rs::render_float` | `f32` with `sin`/`cos` |
+| `donut-no-math` | `src/render.rs::render_fixed` | integer fixed-point, no math library |
 
 ---
 
@@ -129,7 +164,16 @@ Two more angles animate it:
 
 ---
 
-## Shared pieces: `src/lib.rs`
+## Shared pieces
+
+The v2 code is split into four library modules:
+
+| Module | Responsibility |
+|---|---|
+| `src/cli.rs` | Argument parsing, help, version, validation |
+| `src/theme.rs` | Palettes, brightness ramps, theme listing |
+| `src/render.rs` | Both renderers and the color-aware frame writer |
+| `src/lib.rs` | Entry points that dispatch to the right renderer |
 
 ### Screen model
 
@@ -137,7 +181,6 @@ Two more angles animate it:
 pub const WIDTH: usize = 80;
 pub const HEIGHT: usize = 22;
 pub const SCREEN: usize = WIDTH * HEIGHT; // 1760
-pub const LUMINANCE: &[u8; 12] = b".,-~:;=!*#$@";
 ```
 
 The screen is a flat buffer of 1760 bytes indexed as:
@@ -146,32 +189,31 @@ The screen is a flat buffer of 1760 bytes indexed as:
 o = x + 80 * y
 ```
 
-`LUMINANCE` runs from darkest to brightest:
+Each frame keeps two arrays:
 
-```text
-. , - ~ : ; = ! * # $ @
-```
+- `chars` — the character to draw in each cell
+- `levels` — the luminance index `0..=11` for that cell
 
-### `shade(index)`
+### Themes
+
+A theme is a brightness ramp plus 12 RGB colors:
 
 ```rust
-pub fn shade(index: usize) -> u8 {
-    LUMINANCE[index.min(LUMINANCE.len() - 1)]
+pub struct Theme {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub chars: &'static [u8; 12],
+    pub colors: &'static [[u8; 3]; 12],
 }
 ```
 
-Lighting can produce values outside `0..=11`. `shade` clamps them instead of panicking, so a negative result becomes `.` and an overly bright result becomes `@`.
+`classic` uses the original `".,-~:;=!*#$@"` ramp. The other five themes use `" .,:;i1tfCG@"` with palettes such as neon cyan/magenta, sunset ember/gold, and matrix green.
 
-### `write_frame(out, buf, tick)`
+Lighting values are clamped to `0..=11`, then optionally reversed by `--invert` before selecting the character and color.
 
-```rust
-for k in 0..=SCREEN {
-    frame.push(if k % WIDTH == 0 { b'\n' } else { buf[k] });
-    tick();
-}
-```
+### Color-aware `write_frame`
 
-This reproduces the classic print loop:
+The frame writer reproduces the classic print loop:
 
 ```text
 k % 80 ? buffer[k] : newline
@@ -179,11 +221,11 @@ k % 80 ? buffer[k] : newline
 
 At every 80th `k`, a newline is emitted instead of a buffer cell. Because `k` runs from `0` through `1760` inclusive, each frame is 22 lines of **79 characters**. The cells at indices `0`, `80`, `160`, … are skipped.
 
-The `tick` closure runs once per `k`. The floating-point renderer uses it to advance its angles; the integer renderer passes an empty closure.
+When color is enabled, the writer emits `\x1b[38;2;r;g;bm` only when the luminance level changes, and resets with `\x1b[0m` before spaces, newlines, and the end of the frame. Consecutive cells with the same brightness therefore share one color escape.
 
 ---
 
-## Floating-point renderer: `src/main.rs`
+## Floating-point renderer: `render_float`
 
 ### State and buffers
 
@@ -192,15 +234,17 @@ let mut a = 0.0f32;
 let mut b = 0.0f32;
 
 loop {
-    let mut buf = [b' '; SCREEN];
+    let mut chars = [b' '; SCREEN];
+    let mut levels = [0u8; SCREEN];
     let mut z = [0.0f32; SCREEN];
 ```
 
 - `a` and `b` are the rotation angles.
-- `buf` holds the characters for the current frame.
+- `chars` holds the character for each cell.
+- `levels` holds the luminance index used to pick the theme color.
 - `z` stores the best depth seen at each cell.
 
-Both buffers are reset every frame.
+All three buffers are reset every frame.
 
 ### Sampling the surface
 
@@ -297,7 +341,8 @@ if y > 0 && y < HEIGHT as isize && x > 0 && x < WIDTH as isize {
     if inv_z > z[o] {
         z[o] = inv_z;
         ...
-        buf[o] = shade(index);
+        chars[o] = config.theme.chars[index];
+        levels[o] = index as u8;
     }
 }
 ```
@@ -323,35 +368,36 @@ The code scales that by 8:
 ```rust
 let light = 8.0
     * ((f * e - c * d * g) * m - c * d * e - f * g - l * d * n);
-let index = if light > 0.0 { light as usize } else { 0 };
-buf[o] = shade(index);
+let raw = if light > 0.0 { light as isize } else { 0 };
+let index = shade_index(raw, config.invert);
+chars[o] = config.theme.chars[index];
+levels[o] = index as u8;
 ```
 
-The light vector is not normalized, so the brightest values can reach about `11`, the last index in the ramp. Negative light becomes `.`.
+The light vector is not normalized, so the brightest values can reach about `11`, the last index in the ramp. Negative light becomes the darkest character. `shade_index` clamps the value and reverses it when `--invert` is set.
 
 ### Frame loop
 
 ```rust
 write!(out, "\x1b[H")?;
-
-write_frame(&mut out, &buf, || {
-    a += 0.00004;
-    b += 0.00002;
-})?;
+write_frame(out, &chars, &levels, config)?;
 out.flush()?;
 
-sleep(Duration::from_millis(30));
+a += 0.00004 * config.speed * 1761.0;
+b += 0.00002 * config.speed * 1761.0;
+
+sleep(frame_duration(config, false));
 ```
 
 - `\x1b[2J` clears the terminal once at startup.
 - `\x1b[H` moves the cursor home before each frame.
-- The closure advances `A` and `B` once per `k` — 1761 times per frame.
+- The angles advance 1761 times per frame, matching the original print loop, now scaled by `--speed`.
 - `flush()` pushes the buffered frame out through `BufWriter`.
-- `sleep(30ms)` targets about 33 FPS.
+- The default sleep is 30ms (about 33 FPS), overridable with `--fps`.
 
 ---
 
-## Fixed-point renderer: `src/bin/donut_no_math.rs`
+## Fixed-point renderer: `render_fixed`
 
 This renderer performs the same geometry with integer arithmetic only.
 
@@ -381,7 +427,7 @@ Extra factors of 1024 preserve precision through the integer divisions.
 ```rust
 macro_rules! rotate {
     ($mul:expr, $shift:expr, $x:ident, $y:ident) => {{
-        let mul = $mul as i32;
+        let mul: i32 = $mul;
         let old_x = $x;
         $x = $x.wrapping_sub((mul.wrapping_mul($y)) >> $shift);
         $y = $y.wrapping_add((mul.wrapping_mul(old_x)) >> $shift);
@@ -426,9 +472,9 @@ for _ in 0..90 {
     ...
     for _ in 0..324 {
         ...
-        rotate!(5, 8, c_i, s_i);
+        rotate!(mul_i, 8, c_i, s_i);
     }
-    rotate!(9, 7, c_j, s_j);
+    rotate!(mul_j, 7, c_j, s_j);
 }
 ```
 
@@ -437,7 +483,7 @@ Instead of floating-point `while` loops, it uses fixed iteration counts:
 - 324 inner steps for `i`
 - 90 outer steps for `j`
 
-The rotations advance `i` by about `5/256` radians and `j` by about `9/128` radians per step.
+At speed `1`, `mul_i = 5` and `mul_j = 9`, so `i` advances by about `5/256` radians and `j` by about `9/128` radians per step. `--speed` scales those multipliers.
 
 ### Geometry and projection
 
@@ -463,7 +509,9 @@ Right shifts by 10 divide by 1024, scaling fixed-point products back down. `x6` 
 let zz = ((x6 - K2) >> 15) as i8;
 if zz < z[o] {
     z[o] = zz;
-    ...
+    let index = shade_index(n as isize, config.invert);
+    chars[o] = config.theme.chars[index];
+    levels[o] = index as u8;
 }
 ```
 
@@ -481,21 +529,21 @@ let n = ((light_sum >> 10).wrapping_sub(x5)) >> 7;
 ### Frame loop
 
 ```rust
-write_frame(&mut out, &buf, || {})?;
+write_frame(out, &chars, &levels, config)?;
 out.flush()?;
 
-rotate!(5, 7, c_a, s_a);
-rotate!(5, 8, c_b, s_b);
+rotate!(mul_a, 7, c_a, s_a);
+rotate!(mul_b, 8, c_b, s_b);
 
-sleep(Duration::from_millis(15));
+sleep(frame_duration(config, true));
 write!(out, "\x1b[23A")?;
 out.flush()?;
 ```
 
-- Printing does not advance the angles; `tick` is empty.
-- Angles advance after drawing, using `rotate!`.
-- It sleeps 15ms instead of 30ms.
+- Angles advance after drawing, using `rotate!` with speed-scaled multipliers.
+- The default sleep is 15ms (about 60 FPS), overridable with `--fps`.
 - `\x1b[23A` moves the cursor back up over the previous frame instead of homing it.
+- Themes and color work here too, through the same `write_frame` helper.
 
 ---
 
@@ -513,9 +561,9 @@ The animation comes from slowly changing `A` and `B`, which rotates the sampled 
 
 ## Releases and website
 
-Pushing a `v*` tag (for example `v0.1.0`) runs `.github/workflows/release.yml`. It cross-compiles every target in the table above, packages `donut` and `donut-no-math`, generates `checksums.txt`, and publishes a GitHub Release with generated notes.
+Pushing a `v*` tag (for example `v2.0.0`) runs `.github/workflows/release.yml`. It cross-compiles every target in the table above, packages `donut` and `donut-no-math`, generates `checksums.txt`, and publishes a GitHub Release with generated notes.
 
-`.github/workflows/pages.yml` deploys `docs/` to GitHub Pages on every push to `main`, so the website at https://noxthedevlinuxdev.github.io/3d-donut-rust/ stays in sync with the repository.
+`.github/workflows/pages.yml` deploys `docs/` to GitHub Pages on every push to `main`. The site at https://noxthedevlinuxdev.github.io/3d-donut-rust/ has a live theme preview and an interactive command builder.
 
 ---
 
@@ -528,3 +576,5 @@ Pushing a `v*` tag (for example `v0.1.0`) runs `.github/workflows/release.yml`. 
 - `BufWriter` batches terminal output into fewer writes.
 - `?` propagates I/O errors.
 - The integer renderer uses `wrapping_*` arithmetic to keep fixed-point overflow well-defined.
+- Color escapes are emitted only when the brightness level changes, keeping output compact.
+- Color defaults to terminal detection (`IsTerminal`) but can be forced with `--color` or `--no-color`.
