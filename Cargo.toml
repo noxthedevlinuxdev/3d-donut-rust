@@ -1,0 +1,15 @@
+[package]
+name = "donut-rust"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "donut"
+path = "src/main.rs"
+
+[[bin]]
+name = "donut-no-math"
+path = "src/bin/donut_no_math.rs"
+
+[profile.release]
+opt-level = 3
