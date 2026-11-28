@@ -2,6 +2,10 @@
 name = "donut-rust"
 version = "0.1.0"
 edition = "2021"
+description = "A spinning 3D donut rendered in the terminal"
+repository = "https://github.com/noxthedevlinuxdev/3d-donut-rust"
+homepage = "https://noxthedevlinuxdev.github.io/3d-donut-rust/"
+default-run = "donut"
 
 [[bin]]
 name = "donut"

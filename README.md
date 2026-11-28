@@ -4,6 +4,8 @@ A spinning 3D donut rendered in the terminal, written in Rust.
 
 No graphics crates, no GPU, no unsafe code — just math, a character buffer, and a depth buffer.
 
+**Website:** https://noxthedevlinuxdev.github.io/3d-donut-rust/
+
 ![Rendered donut](output.gif)
 
 ## Quick start
@@ -13,7 +15,58 @@ cargo run --release --bin donut
 cargo run --release --bin donut-no-math
 ```
 
-Use `--release` for a smooth animation. Press `Ctrl-C` to stop.
+Use `--release` for a smooth animation. Press `Ctrl-C` to stop. With multiple binaries, plain `cargo run` defaults to `donut`.
+
+---
+
+## Install as a CLI
+
+Prebuilt binaries are published for Linux, macOS, and Windows. Each installer downloads the right archive from the latest GitHub release and places `donut` on your PATH. It also installs `donut-no-math`.
+
+### macOS / Linux
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/noxthedevlinuxdev/3d-donut-rust/main/install.sh | sh
+```
+
+Then run:
+
+```sh
+donut
+```
+
+The script installs into `$HOME/.local/bin` by default. Override it with `DONUT_INSTALL_DIR`, or pin a version with `DONUT_VERSION`:
+
+```sh
+DONUT_INSTALL_DIR=/usr/local/bin DONUT_VERSION=v0.1.0 sh install.sh
+```
+
+### Windows (PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/noxthedevlinuxdev/3d-donut-rust/main/install.ps1 | iex
+```
+
+Then open a new terminal and run:
+
+```powershell
+donut
+```
+
+The Windows installer defaults to `%LOCALAPPDATA%\donut\bin` and adds it to your user PATH. Override with `DONUT_INSTALL_DIR` and `DONUT_VERSION` the same way.
+
+### Manual downloads
+
+Archives and SHA-256 checksums are on the [Releases page](https://github.com/noxthedevlinuxdev/3d-donut-rust/releases):
+
+| Platform | Archive |
+|---|---|
+| Linux x86_64 (musl) | `donut-x86_64-unknown-linux-musl.tar.gz` |
+| Linux x86_64 (glibc) | `donut-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux aarch64 | `donut-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS Intel | `donut-x86_64-apple-darwin.tar.gz` |
+| macOS Apple Silicon | `donut-aarch64-apple-darwin.tar.gz` |
+| Windows x86_64 | `donut-x86_64-pc-windows-msvc.zip` |
 
 ---
 
@@ -26,6 +79,14 @@ Use `--release` for a smooth animation. Press `Ctrl-C` to stop.
 ├── .gitignore
 ├── README.md
 ├── output.gif
+├── install.sh                  # macOS/Linux CLI installer
+├── install.ps1                 # Windows CLI installer
+├── docs
+│   └── index.html              # GitHub Pages website
+├── .github
+│   └── workflows
+│       ├── release.yml         # cross-platform release binaries
+│       └── pages.yml           # GitHub Pages deployment
 └── src
     ├── lib.rs                  # shared terminal-buffer helpers
     ├── main.rs                 # floating-point renderer (`donut`)
@@ -447,6 +508,14 @@ Three effects do most of the work:
 3. **Shading** — brightness comes from the rotated surface normal, so the curved surface has light and dark sides.
 
 The animation comes from slowly changing `A` and `B`, which rotates the sampled geometry before projection.
+
+---
+
+## Releases and website
+
+Pushing a `v*` tag (for example `v0.1.0`) runs `.github/workflows/release.yml`. It cross-compiles every target in the table above, packages `donut` and `donut-no-math`, generates `checksums.txt`, and publishes a GitHub Release with generated notes.
+
+`.github/workflows/pages.yml` deploys `docs/` to GitHub Pages on every push to `main`, so the website at https://noxthedevlinuxdev.github.io/3d-donut-rust/ stays in sync with the repository.
 
 ---
 

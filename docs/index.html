@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>donut — a spinning 3D donut in Rust</title>
+  <meta name="description" content="A spinning 3D donut rendered in your terminal, written in Rust. Install the donut CLI on macOS, Linux, and Windows.">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0e14;
+      --panel: #121722;
+      --border: #263044;
+      --text: #d8e0ee;
+      --muted: #8b97ad;
+      --accent: #ffb86c;
+      --accent-2: #7ee787;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: radial-gradient(1200px 600px at 50% -10%, #1b2436 0%, var(--bg) 60%);
+      color: var(--text);
+      font: 16px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem;
+    }
+
+    header .brand { font-weight: 700; color: var(--text); }
+    nav { display: flex; gap: 1.25rem; flex-wrap: wrap; }
+
+    main { max-width: 960px; margin: 0 auto; padding: 0 1.25rem 5rem; }
+
+    .hero { text-align: center; padding: 3rem 0 2rem; }
+    .hero h1 { font-size: clamp(2rem, 5vw, 3.25rem); margin: 0 0 .5rem; }
+    .hero p { color: var(--muted); max-width: 620px; margin: 0 auto 2rem; }
+
+    .terminal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      overflow-x: auto;
+      text-align: left;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, .35);
+    }
+
+    .terminal pre { margin: 0; color: var(--accent); font-size: 13px; line-height: 1.25; }
+
+    section { padding: 2.5rem 0; border-top: 1px solid var(--border); }
+    h2 { font-size: 1.5rem; margin: 0 0 1rem; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem;
+    }
+
+    .card h3 { margin: 0 0 .75rem; font-size: 1rem; color: var(--accent); }
+
+    .command {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      background: #080b11;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: .75rem;
+      overflow-x: auto;
+    }
+
+    .command code { white-space: nowrap; }
+
+    button {
+      margin-left: auto;
+      flex: none;
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: .25rem .55rem;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    button:hover { color: var(--text); border-color: var(--muted); }
+
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: .75rem; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 400; }
+
+    footer { border-top: 1px solid var(--border); padding: 2rem 1.25rem; text-align: center; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="./">3d-donut-rust</a>
+    <nav>
+      <a href="#install">Install</a>
+      <a href="#downloads">Downloads</a>
+      <a href="https://github.com/noxthedevlinuxdev/3d-donut-rust">Source</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1>A donut in your terminal.</h1>
+      <p>Written in Rust. No graphics library, no GPU, no unsafe code — just trigonometry, a character buffer, and a depth buffer.</p>
+      <div class="terminal">
+<pre>
+   $ donut
+                                $@@@$$$$$$@@@$
+                            $$$$############$#$$$$
+                          $####***!!!!!!!!!!***####$
+                        ####**!!!!!!=====!!!!!!!**####
+                      *##***!!!!==;:::~~:::;==!!!!**###*
+                     !****!!!!=;;:~-,,,,,,-~:;;==!!!*****
+                    =****!!!==;:~,..........-~::==!!!****!
+                    !***!!!!=;:~-............,~:;==!!!***!
+                    !!**!!!==;:-,..        ...-~;==!!!**!!
+                   ;=!!!!!!!==;~,.          .,~:;==!!!**!!;
+                   :=!!!**!!!!==;~          ~:=;==!!!!!!!=;=
+                    =!!!********!!=        =!!!!!*****!!!=
+                    ;=!!******#######**!*######*******!!=;
+                    ~;=!!****###$$$$$@@@@$$$$####****!!=;-
+</pre>
+      </div>
+    </div>
+
+    <section id="install">
+      <h2>Install the CLI</h2>
+      <p>Each installer downloads the right prebuilt binary and puts <code>donut</code> on your PATH.</p>
+      <div class="grid">
+        <div class="card">
+          <h3>macOS / Linux</h3>
+          <div class="command">
+            <code>curl -fsSL https://raw.githubusercontent.com/noxthedevlinuxdev/3d-donut-rust/main/install.sh | sh</code>
+            <button type="button" data-copy>Copy</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Windows (PowerShell)</h3>
+          <div class="command">
+            <code>irm https://raw.githubusercontent.com/noxthedevlinuxdev/3d-donut-rust/main/install.ps1 | iex</code>
+            <button type="button" data-copy>Copy</button>
+          </div>
+        </div>
+      </div>
+      <p style="color:var(--muted)">Then run <code>donut</code>. A fixed-point build is also installed as <code>donut-no-math</code>.</p>
+    </section>
+
+    <section id="downloads">
+      <h2>Downloads</h2>
+      <table>
+        <thead>
+          <tr><th>Platform</th><th>Archive</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Linux x86_64 (musl)</td><td><code>donut-x86_64-unknown-linux-musl.tar.gz</code></td></tr>
+          <tr><td>Linux x86_64 (glibc)</td><td><code>donut-x86_64-unknown-linux-gnu.tar.gz</code></td></tr>
+          <tr><td>Linux aarch64</td><td><code>donut-aarch64-unknown-linux-gnu.tar.gz</code></td></tr>
+          <tr><td>macOS Intel</td><td><code>donut-x86_64-apple-darwin.tar.gz</code></td></tr>
+          <tr><td>macOS Apple Silicon</td><td><code>donut-aarch64-apple-darwin.tar.gz</code></td></tr>
+          <tr><td>Windows x86_64</td><td><code>donut-x86_64-pc-windows-msvc.zip</code></td></tr>
+        </tbody>
+      </table>
+      <p style="color:var(--muted)">
+        Browse all releases on
+        <a href="https://github.com/noxthedevlinuxdev/3d-donut-rust/releases">GitHub Releases</a>.
+        Every release includes a <code>checksums.txt</code>.
+      </p>
+    </section>
+
+    <section id="about">
+      <h2>What is it?</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>Two renderers</h3>
+          <p><code>donut</code> uses <code>f32</code> trig. <code>donut-no-math</code> uses integer fixed-point math with no math library.</p>
+        </div>
+        <div class="card">
+          <h3>Real depth</h3>
+          <p>A per-character z-buffer hides the back surface. Perspective scaling makes the front of the torus larger.</p>
+        </div>
+        <div class="card">
+          <h3>Simple by design</h3>
+          <p>One character buffer, one depth buffer, a brightness ramp, and a few rotations — no dependencies.</p>
+        </div>
+      </div>
+      <p style="color:var(--muted)">
+        Want the full math walkthrough? Read the
+        <a href="https://github.com/noxthedevlinuxdev/3d-donut-rust#readme">README</a>.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    Built with Rust and hosted on GitHub Pages ·
+    <a href="https://github.com/noxthedevlinuxdev/3d-donut-rust">Source</a>
+  </footer>
+
+  <script>
+    document.querySelectorAll('[data-copy]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const text = button.parentElement.querySelector('code').textContent.trim();
+        try {
+          await navigator.clipboard.writeText(text);
+          button.textContent = 'Copied';
+          setTimeout(() => { button.textContent = 'Copy'; }, 1500);
+        } catch (_) {
+          button.textContent = 'Select manually';
+        }
+      });
+    });
+  </script>
+</body>
+</html>
